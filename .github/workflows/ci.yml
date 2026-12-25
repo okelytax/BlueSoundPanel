@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore BlueSoundPanel.sln
+
+      - name: Check vulnerable NuGet packages
+        run: |
+          $out = dotnet list BlueSoundPanel.sln package --vulnerable --include-transitive | Out-String
+          Write-Output $out
+          if ($out -match "has the following vulnerable packages") {
+            Write-Error "Vulnerable NuGet package detected!"
+            exit 1
+          }
+        shell: pwsh
+
+      - name: Build (Release)
+        run: dotnet build BlueSoundPanel.sln --configuration Release --no-restore
+
+      - name: Run Unit Tests
+        run: dotnet test BlueSoundPanel.sln --configuration Release --no-build --verbosity normal
+
+      - name: Publish Executable
+        run: dotnet publish src/BlueSoundPanel/BlueSoundPanel.csproj --configuration Release --output publish
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlueSoundPanel-win-x64
+          path: publish/
+          retention-days: 14
